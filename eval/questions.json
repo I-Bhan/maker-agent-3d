@@ -1,0 +1,37 @@
+[
+  {
+    "id": "m1",
+    "question": "According to the troubleshooting reference, what does stringing look like on a printed part?",
+    "expected_answer": "Fine threads between printed features.",
+    "source": "print_troubleshooting",
+    "keywords": ["threads|strands"]
+  },
+  {
+    "id": "m2",
+    "question": "Which material does Bambu Lab rate as not recommended for the A1?",
+    "expected_answer": "ABS is not recommended for the A1.",
+    "source": "bambu_lab_a1_combo",
+    "keywords": ["ABS"]
+  },
+  {
+    "id": "m3",
+    "question": "What is the A1 printer's build volume in millimeters?",
+    "expected_answer": "256 x 256 x 256 mm.",
+    "source": "bambu_lab_a1_combo",
+    "keywords": ["256"]
+  },
+  {
+    "id": "m4",
+    "question": "A 25 g print uses a 1000 g filament spool costing 80 SAR. What is the filament cost?",
+    "expected_answer": "2.00 SAR, excluding electricity and other costs.",
+    "source": "tool:calculate_print_cost",
+    "keywords": ["2.00|2 SAR|2 riyals"]
+  },
+  {
+    "id": "m5",
+    "question": "The total print cost is 20 SAR and the sale price is 50 SAR. What is the profit?",
+    "expected_answer": "30.00 SAR profit before other excluded costs.",
+    "source": "tool:calculate_profit",
+    "keywords": ["30.00|30 SAR|30 riyals"]
+  }
+]
