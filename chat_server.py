@@ -18,6 +18,7 @@ import config
 import rag
 import diagnostic_session
 import visual_diagnostics
+import printer_map
 
 DIST = config.ROOT / "frontend" / "dist"  # the built React app
 PORT = int(os.environ.get("PORT", "8000"))
@@ -60,6 +61,21 @@ class ChatHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path in ("/api/printer-map", "/api/printer-map/source"):
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 16384:
+                    return self._send_json(413, {"error": "Invalid map request size."})
+                body = json.loads(self.rfile.read(length))
+                if self.path.endswith("/source"):
+                    result = printer_map.source_excerpt(body.get("component_id"), body.get("language", "en"))
+                else:
+                    result = printer_map.build_map(body)
+                return self._send_json(200, result)
+            except (ValueError, TypeError) as error:
+                return self._send_json(400, {"error": str(error)})
+            except Exception:
+                return self._send_json(502, {"error": "Printer map sources are unavailable."})
         if self.path == "/api/visual-diagnosis":
             try:
                 length = int(self.headers.get("Content-Length", 0))

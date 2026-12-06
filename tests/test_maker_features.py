@@ -107,6 +107,7 @@ class VisualDiagnosisTests(unittest.TestCase):
         }, language="ar")
         checks = " ".join(result["recommended_checks"])
         self.assertIn("يبرد", checks)
+        self.assertEqual(result["visual_signal"], "hotend_blob")
         self.assertIn("فصل الطاقة", checks)
         self.assertIn("لا تستخدم مسدس حرارة", checks)
         self.assertNotIn("استخدم مسدس حرارة لتليين البلاستيك", checks)

@@ -52,6 +52,13 @@ HOTEND_BLOB = re.compile(
     r"(?:فوهة|رأس الطباعة).{0,35}(?:كتل|تجمع|تراكم|ملتصق)",
     re.IGNORECASE,
 )
+VISIBLE_BLOB = re.compile(
+    r"(?:blob|buildup|build-up|accumulat|leak).{0,45}(?:nozzle|hotend|toolhead|print head)|"
+    r"(?:nozzle|hotend|toolhead|print head).{0,45}(?:blob|buildup|build-up|accumulat|leak)|"
+    r"(?:كتل|تجمع|تراكم).{0,70}(?:فوهة|رأس)|"
+    r"(?:بلاستيك|خيوط).{0,40}(?:متجمع|ملتصق).{0,30}(?:فوهة|رأس)",
+    re.IGNORECASE,
+)
 SYSTEM = """Inspect a 3D printer or failed print image. Return ONLY a JSON object with:
 visible_evidence: array of short strings describing observable features;
 suspected_issues: array of {issue, reason, confidence} where confidence is low/medium only;
@@ -124,6 +131,9 @@ def analyze(payload):
     result["issue_category"] = result.get("issue_category") if result.get("issue_category") in SAFE_CHECKS["en"] else None
     observed_context = " ".join(result["visible_evidence"] + [str(result.get("component", ""))])
     hotend_blob = bool(HOTEND_BLOB.search(observed_context))
+    # A bounded backend signal for component mapping; never use the model's free-text component as an ID.
+    result["visual_signal"] = ("hotend_blob" if result["image_relevant"] and
+                               VISIBLE_BLOB.search(" ".join(result["visible_evidence"])) else None)
     if hotend_blob:
         # This is a safety-critical case. Do not trust free-form model repair instructions.
         result["recommended_checks"] = HOTEND_BLOB_CHECKS[language]

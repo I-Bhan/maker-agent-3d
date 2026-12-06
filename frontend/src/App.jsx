@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { translate, suggestionsByLanguage } from "./i18n";
 import { loadSavedReports, saveDiagnosticReport } from "./reportStorage";
+const SmartPrinterMap = lazy(() => import("./SmartPrinterMap"));
 
 const suggestions = [
   { icon: "◇", title: "Material compatibility", text: "Is ABS recommended for the Bambu Lab A1 Combo?" },
@@ -68,6 +69,9 @@ export default function App() {
   const [visualBusy, setVisualBusy] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
   const [savedReports, setSavedReports] = useState(loadSavedReports);
+  const [checkedIds, setCheckedIds] = useState([]);
+  const [mapVisible, setMapVisible] = useState(false);
+  const mapAnchorRef = useRef(null);
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const busyRef = useRef(false);
@@ -89,6 +93,15 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem("maker-theme", theme); } catch { /* Keep the selected theme for this session. */ }
   }, [theme]);
+  useEffect(() => {
+    if (!mapAnchorRef.current) return;
+    if (!globalThis.IntersectionObserver) { setMapVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setMapVisible(true); observer.disconnect(); }
+    }, { root: document.querySelector(".main"), rootMargin: "350px" });
+    observer.observe(mapAnchorRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   async function ask(question) {
     const clean = question.trim();
@@ -138,6 +151,7 @@ export default function App() {
     setActiveId(null); setHistoryOpen(false); setInput(""); inputRef.current?.focus();
   }
   async function advanceDiagnosis(answers = [], issue = diagnosis?.issue || "stringing") {
+    if (!answers.length && issue !== diagnosis?.issue) setCheckedIds([]);
     const requestId = ++diagnosisRequest.current;
     const resultLanguage = answers.length && diagnosis?.language ? diagnosis.language : language;
     setDiagnosisError("");
@@ -158,6 +172,7 @@ export default function App() {
       setDiagnosis(null);
       setVisual(null);
       setImageUrl("");
+      setCheckedIds([]);
     }
     visualFile.current = file;
     setVisualBusy(true); setDiagnosisError("");
@@ -170,7 +185,7 @@ export default function App() {
     finally { setVisualBusy(false); }
   }
   function saveReport() {
-    const report = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), diagnosis, visual };
+    const report = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), diagnosis, visual, checkedIds };
     const updated = saveDiagnosticReport(report, savedReports);
     if (!updated) { setDiagnosisError(t("Browser storage is unavailable. Use Print / Save PDF instead.")); return; }
     setSavedReports(updated); setDiagnosisError("");
@@ -203,7 +218,7 @@ export default function App() {
           <p className="hero-kicker">{language === "ar" ? "مساعدك للطباعة ثلاثية الأبعاد" : "YOUR 3D PRINTING ASSISTANT"}</p>
           <h1 id="hero-title">{language === "ar" ? <>من فكرة إلى قطعة،<br /><span>بثقة أكبر.</span></> : <>From idea to print,<br /><span>with more confidence.</span></>}</h1>
           <p className="hero-description">{language === "ar" ? "شخّص مشاكل الطباعة، اختر الخامة، واحسب تكلفة مشروعك في مكان واحد." : "Troubleshoot your prints, choose materials, and calculate your costs in one place."}</p>
-          <div className="hero-actions"><a href="#diagnosis">{language === "ar" ? "ابدأ التشخيص" : "Start troubleshooting"} <span aria-hidden="true">↘</span></a><a href="#assistant">{language === "ar" ? "اسأل المساعد" : "Ask the assistant"} <span aria-hidden="true">↗</span></a></div>
+          <div className="hero-actions"><a href="#diagnosis">{language === "ar" ? "ابدأ التشخيص" : "Start troubleshooting"} <span aria-hidden="true">↘</span></a><a href="#printer-map">{language === "ar" ? "استكشف الطابعة" : "Explore the printer"} <span aria-hidden="true">↘</span></a><a href="#assistant">{language === "ar" ? "اسأل المساعد" : "Ask the assistant"} <span aria-hidden="true">↗</span></a></div>
         </motion.div>
       </section>
       <motion.section id="diagnosis" className="diagnosis-panel" aria-label={t("Printer diagnosis workspace")} initial={false} whileInView={reduceMotion ? undefined : { opacity: [0.7, 1], y: [20, 0] }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 0.5 }}>
@@ -225,6 +240,7 @@ export default function App() {
           {visual.uncertainties.length > 0 && <><h4>{t("Not verified")}</h4>{visual.uncertainties.map((item, i) => <p key={i}>{item}</p>)}</>}
           {visual.sources.length > 0 && <><h4>{t("Background source")}</h4>{visual.sources.map((source, i) => <p key={i}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : source.title} · {source.scope}</p>)}</>}
           <p className="diagnosis-caution">{visual.disclaimer}</p>
+          <a className="map-report-link" href="#printer-map">{language === "ar" ? "اعرض المكونات المرتبطة على الخريطة ↗" : "See related parts on the map ↗"}</a>
           {visual.issue_category && <button className="diagnosis-primary" onClick={() => document.querySelector('.diagnosis-column:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{language === "ar" ? "اختر المشكلة لبدء الأسئلة" : "Choose an issue to begin the questions"} →</button>}
         </div>}
         </div><div className="diagnosis-column"><h3>{t("Guided troubleshooting")}</h3>
@@ -237,13 +253,19 @@ export default function App() {
             {diagnosis.candidates.map((item, index) => <div className="candidate" key={index}><span className={`candidate-status ${item.status.replace(" ", "-")}`}>{t(item.status)}</span><b>{item.cause}</b><p><b>{language === "ar" ? "وش تسوي؟" : "What to do:"}</b> {item.check}</p></div>)}
             <h4>{t("Evidence")}</h4>{diagnosis.evidence.map((item, index) => <p key={index}>{item.observation} — <b>{t(item.response)}</b> ({item.origin})</p>)}
             <h4>{t("Source and limits")}</h4>{diagnosis.sources.map((source, index) => <p key={index}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : source.title} · {source.scope}</p>)}<p>{diagnosis.limitations}</p>
+            <a className="map-report-link" href="#printer-map">{language === "ar" ? "اعرض المكونات المرتبطة على الخريطة ↗" : "See related parts on the map ↗"}</a>
             {diagnosis.complete && <div className="report-actions"><button onClick={saveReport}>{t("Save report")}</button><button onClick={() => window.print()}>{t("Print / Save PDF")}</button></div>}</div>}
           <button className="diagnosis-reset" onClick={() => { diagnosisRequest.current++; setDiagnosis(null); }}>{t("Start again")}</button>
         </>}
-        {savedReports.length > 0 && <details className="saved-reports"><summary>{t("Saved reports")} ({savedReports.length})</summary>{savedReports.map(report => <button key={report.id} onClick={() => { diagnosisRequest.current++; visualFile.current = null; setDiagnosis(report.diagnosis); setVisual(report.visual); setImageUrl(""); }}>{new Date(report.savedAt).toLocaleString(language === "ar" ? "ar-SA" : "en-US")} · {t(report.diagnosis?.issue)}</button>)}</details>}
+        {savedReports.length > 0 && <details className="saved-reports"><summary>{t("Saved reports")} ({savedReports.length})</summary>{savedReports.map(report => <button key={report.id} onClick={() => { diagnosisRequest.current++; visualFile.current = null; setDiagnosis(report.diagnosis); setVisual(report.visual); setImageUrl(""); setCheckedIds(Array.isArray(report.checkedIds) ? report.checkedIds : []); }}>{new Date(report.savedAt).toLocaleString(language === "ar" ? "ar-SA" : "en-US")} · {t(report.diagnosis?.issue)}</button>)}</details>}
         </div></div>
         {diagnosisError && <p role="alert">{diagnosisError}</p>}
       </motion.section>
+      <div id="printer-map" ref={mapAnchorRef} className="map-anchor">
+        {mapVisible ? <Suspense fallback={<div className="map-deferred">{language === "ar" ? "جارٍ تجهيز خريطة الطابعة…" : "Preparing the printer map…"}</div>}>
+          <SmartPrinterMap language={language} theme={theme} diagnosis={diagnosis} visual={visual} checkedIds={checkedIds} onCheckedChange={setCheckedIds} />
+        </Suspense> : <div className="map-deferred" aria-hidden="true" />}
+      </div>
       <motion.div id="assistant" className={"conversation" + (messages.length ? " conversation-active" : "")} initial={false} whileInView={reduceMotion ? undefined : { opacity: [0.7, 1], y: [18, 0] }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 0.5 }}>
         {!messages.length ? <section className="welcome">
           <div className="eyebrow"><span className="spark">✦</span> {t("YOUR PRINTING COMPANION")}</div>

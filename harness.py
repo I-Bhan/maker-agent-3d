@@ -501,7 +501,7 @@ def _run_task(task, history):
         return "timeout" if time.monotonic() - started > TIMEOUT_SECONDS else None
 
     def answer_guard(action, result, step):
-
+       
         nonlocal blocked
         if not (REQUIRE_CHECK_AFTER_EDIT and last_edit_step
                 and not (last_check["ok"] and last_check["step"] > last_edit_step)):

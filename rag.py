@@ -72,14 +72,14 @@ def load_documents(folder=None):
     folder = Path(folder or config.CORPUS_DIR)
     docs = []
     skipped = []
-
+    
     for path in sorted(glob.glob(str(folder / "*"))):
         text = read_file(path)
         if text is None:
             skipped.append(os.path.basename(path))
             continue
         docs.append({"source": os.path.basename(path), "text": text})
-
+    
     print(f"Loaded {len(docs)} documents from {folder}")
     if skipped:
         print("Skipped:", " ".join(skipped))
@@ -100,26 +100,26 @@ def chunk_text(text, chunk_size=None, overlap=None):
         chunk_size = config.CHUNK_SIZE
     if overlap is None:
         overlap = config.CHUNK_OVERLAP
-
+    
     if overlap >= chunk_size:
         raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
-
+    
     words = text.split()
     if not words:
         return []
-
+        
     step = chunk_size - overlap
     chunks = []
-
+    
     for start in range(0, len(words), step):
         end = start + chunk_size
         if end > len(words):
             end = len(words)
         chunks.append(" ".join(words[start:end]))
-
+        
         if end == len(words):
             break
-
+            
     return chunks
 
 
@@ -134,13 +134,13 @@ def make_chunks(documents):
     like "file.txt#3" (never "file.txt#3-1").
     """
     chunks = []
-
+    
     for doc in documents:
         if config.CHUNK_BY_SECTION:
             pieces = chunk_by_section(doc)
         else:
             pieces = chunk_text(doc["text"])
-
+            
         for number, text in enumerate(pieces):
             chunks.append({
                 "id": f"{doc['source']}#{number}",
@@ -148,7 +148,7 @@ def make_chunks(documents):
                 "chunk": number,
                 "text": text
             })
-
+            
     return chunks
 
 
@@ -167,13 +167,13 @@ def embed(texts):
         response = client.embeddings.create(model=name, input=texts)
         vectors = np.asarray([item.embedding for item in sorted(response.data, key=lambda item: item.index)], dtype="float32")
         return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
-
+    
     if name not in _embedders:
         from huggingface_hub.utils import logging as hf_logging
         hf_logging.set_verbosity_error()
         from sentence_transformers import SentenceTransformer
         _embedders[name] = SentenceTransformer(name)
-
+    
     model = _embedders[name]
     vectors = model.encode(texts, normalize_embeddings=True)
     return np.asarray(vectors, dtype="float32")
@@ -256,17 +256,17 @@ def build_index(chunks):
     """
     vectors = embed([chunk["text"] for chunk in chunks])
     collection = new_collection()
-
+    
     collection.add(
         ids=[chunk["id"] for chunk in chunks],
         embeddings=vectors.tolist(),
         documents=[chunk["text"] for chunk in chunks],
         metadatas=[{"source": chunk["source"], "chunk": chunk["chunk"]} for chunk in chunks]
     )
-
+    
     print(f"Indexed {len(chunks)} chunks (CHUNK_SIZE={config.CHUNK_SIZE} words, "
           f"CHUNK_OVERLAP={config.CHUNK_OVERLAP}, CHUNK_BY_SECTION={config.CHUNK_BY_SECTION})")
-
+    
     return {
         "collection": collection,
         "chunks": chunks,
@@ -286,15 +286,15 @@ def search_docs(query, k=None, index=None):
     if k is None:
         k = config.TOP_K
     index = index or get_index()
-
+    
     if index["settings"] != _settings():
         print("Warning: settings changed since index was built (CHUNK_SIZE, CHUNK_OVERLAP, etc.)")
-
+    
     found = index["collection"].query(
         query_embeddings=embed([query]).tolist(),
         n_results=min(k, index["collection"].count())
     )
-
+    
     results = []
     for chunk_id, text, meta, distance in zip(
         found["ids"][0],
@@ -309,7 +309,7 @@ def search_docs(query, k=None, index=None):
             "chunk": int(meta["chunk"]),
             "score": 1 - float(distance)
         })
-
+    
     return results
 
 
@@ -328,7 +328,7 @@ def split_sections(text):
     sections = []
     current_heading = None
     current_lines = []
-
+    
     for line in text.splitlines():
         match = HEADING.match(line)
         if match:
@@ -340,12 +340,12 @@ def split_sections(text):
             current_lines = []
         else:
             current_lines.append(line)
-
+    
     if current_lines or current_heading is None:
         body = "\n".join(current_lines).strip()
         if body:
             sections.append((current_heading, body))
-
+    
     return sections
 
 
@@ -358,13 +358,13 @@ def chunk_by_section(doc):
     """
     title = Path(doc["source"]).stem.replace("_", " ").capitalize()
     chunks = []
-
+    
     for heading, body in split_sections(doc["text"]):
         label = f"{title} > {heading}" if heading else title
         pieces = chunk_text(body)
         for piece in pieces:
             chunks.append(f"{label}: {piece}")
-
+    
     return chunks
 
 

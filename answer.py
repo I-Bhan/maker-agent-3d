@@ -126,12 +126,12 @@ def answer(question, k=None):
         {"answer": str, "citations": [ {"n", "source", "chunk"}, ... ], "passages": [the passages used]}
     """
     passages = search_docs(question, k)
-
+    
     # Layer 1: filter by score threshold
     filtered_passages = [p for p in passages if p["score"] >= config.MIN_SCORE]
     if not filtered_passages:
         return {"answer": I_DONT_KNOW, "citations": [], "passages": []}
-
+    
     reply = llm(build_prompt(question, filtered_passages))
     return {
         "answer": reply,
